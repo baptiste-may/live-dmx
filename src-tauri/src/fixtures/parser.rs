@@ -553,7 +553,11 @@ pub fn parse_gdtf_archive(data: &[u8]) -> Result<ParsedGdtfFixture, String> {
         let mut file = archive
             .by_index(i)
             .map_err(|e| format!("Failed to read zip entry: {}", e))?;
-        if file.name() == "description.xml" || file.name().ends_with("/description.xml") {
+        let name = file
+            .name()
+            .map_err(|e| format!("Failed to read zip entry name: {}", e))?
+            .into_owned();
+        if name == "description.xml" || name.ends_with("/description.xml") {
             let mut content = String::new();
             file.read_to_string(&mut content)
                 .map_err(|e| format!("Failed to read description.xml: {}", e))?;
