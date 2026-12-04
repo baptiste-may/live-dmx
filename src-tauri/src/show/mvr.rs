@@ -752,7 +752,10 @@ pub fn import_mvr_from_bytes_with_progress(
             .by_index(i)
             .map_err(|e| format!("Failed to read zip entry #{}: {}", i, e))?;
 
-        let entry_name = file.name().to_string();
+        let entry_name = file
+            .name()
+            .map_err(|e| format!("Failed to read zip entry #{} name: {}", i, e))?
+            .into_owned();
         let lower_name = entry_name.to_lowercase();
 
         if lower_name == "generalscenedescription.xml"
@@ -1105,7 +1108,10 @@ pub fn import_mvr_file(path_str: &str, app: Option<&AppHandle>) -> Result<ShowDa
                 let manager = crate::fixtures::gdtf_share::GdtfCatalogManager::new(&app_data);
                 for i in 0..archive.len() {
                     if let Ok(mut file) = archive.by_index(i) {
-                        let name = file.name().to_lowercase();
+                        let name = match file.name() {
+                            Ok(name) => name.to_lowercase(),
+                            Err(_) => continue,
+                        };
                         if name.ends_with(".gdtf") {
                             let mut gdtf_data = Vec::new();
                             if file.read_to_end(&mut gdtf_data).is_ok() {
