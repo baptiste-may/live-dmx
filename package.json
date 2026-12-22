@@ -47,7 +47,7 @@
     "@tauri-apps/plugin-updater": "^2.11.0",
     "@vueuse/core": "^14.3.0",
     "daisy-ui-kit": "^5.2.4",
-    "lucide-vue-next": "^0.577.0",
+    "lucide-vue-next": "^1.0.0",
     "pinia": "^3.0.4",
     "tailwindcss": "^4.2.1",
     "vue": "^3.5.13"
