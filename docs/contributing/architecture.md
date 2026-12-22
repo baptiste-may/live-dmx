@@ -30,6 +30,9 @@ Submodules:
 - Key crates: `tauri v2`, `serde`, `quick-xml` (GDTF/MVR `description.xml`),
   `zip`, `artnet_protocol`, `rosc`, `serialport`, `stronghold`/`keyring`,
   `tauri-plugin-*`.
+- Keep the locked `tauri` crate and `@tauri-apps/api` on the same major and
+  minor version, and do the same for each Rust/JavaScript plugin pair. CI
+  installs the Bun lockfile before the Tauri build checks these versions.
 
 ## Execution model
 
