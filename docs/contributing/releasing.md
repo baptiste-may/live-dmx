@@ -103,6 +103,11 @@ Shared setup lives in the `./.github/actions/setup` composite action:
 key needed) on every push to `main` and on manual dispatch. It uses
 `free-disk-space` and its own `build` cache key.
 
+Windows builds statically link the MSVC runtime through
+`build.windows.staticVCRuntime` in `src-tauri/tauri.conf.json`, rather than the
+deprecated `STATIC_VCRUNTIME` environment variable. This setting requires
+`@tauri-apps/cli` 2.12 or newer.
+
 ## Documentation site (`.github/workflows/docs.yml`)
 
 The user manual and the contributor docs are published as a VitePress site
