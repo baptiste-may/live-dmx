@@ -61,6 +61,9 @@ manual builds.
 
 ## CI (`.github/workflows/ci.yml`)
 
+Dependabot checks the root Bun dependencies and GitHub Actions weekly using
+`.github/dependabot.yml`. The Bun ecosystem is required to update `bun.lock`.
+
 Runs on PRs and `main` on `ubuntu-22.04`. Independent jobs run in parallel, so
 the total time is that of the slowest job (GitHub Actions has no shared
 workspace between jobs; the equivalent of GitLab artifacts is not needed, the
