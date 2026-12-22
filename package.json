@@ -44,7 +44,7 @@
     "@tauri-apps/plugin-log": "^2.9.1",
     "@tauri-apps/plugin-opener": "^2.5.4",
     "@tauri-apps/plugin-process": "^2.3.1",
-    "@tauri-apps/plugin-updater": "^2.11.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "@vueuse/core": "^14.3.0",
     "daisy-ui-kit": "^5.2.4",
     "lucide-vue-next": "^1.0.0",
