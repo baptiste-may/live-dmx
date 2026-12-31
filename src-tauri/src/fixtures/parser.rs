@@ -637,6 +637,7 @@ pub fn parse_gdtf_archive(data: &[u8]) -> Result<ParsedGdtfFixture, String> {
 pub fn parse_gdtf_xml(xml: &str) -> Result<ParsedGdtfFixture, String> {
     let mut reader = Reader::from_str(xml);
     reader.config_mut().trim_text(true);
+    reader.config_mut().allow_dangling_amp = true;
 
     let mut fixture_name = String::new();
     let mut fixture_short_name = None;

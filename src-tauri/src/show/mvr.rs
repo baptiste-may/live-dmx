@@ -142,6 +142,7 @@ enum TagState {
 /// Returns an error if the XML is malformed (with the byte position of the failure).
 pub fn parse_mvr_xml(xml: &str) -> Result<MvrScene, String> {
     let mut reader = Reader::from_str(xml);
+    reader.config_mut().allow_dangling_amp = true;
 
     let mut scene = MvrScene::default();
     let mut current_layer: Option<MvrLayer> = None;

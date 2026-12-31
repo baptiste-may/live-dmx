@@ -93,6 +93,8 @@ fn test_parse_mvr_xml() {
     assert_eq!(scene.layers[1].fixtures[0].addresses[0].address, 1);
 }
 
+/// An unresolved entity reference discards the whole field instead of joining
+/// the text on either side into a different value.
 #[test]
 fn test_parse_mvr_xml_unresolved_entities_leave_fields_unset() {
     let fixture = parse_single_fixture(
@@ -113,6 +115,7 @@ fn test_parse_mvr_xml_unresolved_entities_leave_fields_unset() {
     assert!(fixture.addresses.is_empty());
 }
 
+/// Character and predefined entity references resolve before fields are parsed.
 #[test]
 fn test_parse_mvr_xml_resolves_character_and_predefined_entities() {
     let fixture = parse_single_fixture(
@@ -135,6 +138,23 @@ fn test_parse_mvr_xml_resolves_character_and_predefined_entities() {
     assert_eq!(fixture.addresses[0].address, 5);
 }
 
+/// Bare `&` characters stay literal in tracked fields and do not reject
+/// untracked element text.
+#[test]
+fn test_parse_mvr_xml_tolerates_bare_ampersands() {
+    let fixture = parse_single_fixture(
+        r#"
+            <GDTFSpec>Clay & Paky</GDTFSpec>
+            <GDTFMode>Mode & 1</GDTFMode>
+            <Notes>Untracked & text</Notes>
+        "#,
+    );
+    assert_eq!(fixture.gdtf_spec.as_deref(), Some("Clay & Paky"));
+    assert_eq!(fixture.gdtf_mode.as_deref(), Some("Mode & 1"));
+}
+
+/// Parses a `<Fixture>` containing `fields` inside a single named layer, then
+/// returns that fixture from the resulting scene.
 fn parse_single_fixture(fields: &str) -> MvrFixture {
     let xml = format!(
         r#"<GeneralSceneDescription>

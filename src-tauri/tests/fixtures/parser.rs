@@ -185,6 +185,29 @@ fn test_parse_gdtf_xml_unknown_fixture_stays_without_categories() {
     assert_eq!(parsed.categories, None);
 }
 
+/// Bare `&` characters in element text are tolerated instead of rejecting the
+/// whole GDTF description.
+#[test]
+fn test_parse_gdtf_xml_tolerates_bare_ampersands_in_text() {
+    let xml = r#"<GDTF DataVersion="1.2">
+    <FixtureType Name="Amp Fixture" Manufacturer="TestCo">
+        <Notes>Spot & Beam</Notes>
+        <DMXModes>
+            <DMXMode Name="1ch">
+                <DMXChannels>
+                    <DMXChannel Offset="1"><LogicalChannel Attribute="Dimmer"/></DMXChannel>
+                </DMXChannels>
+            </DMXMode>
+        </DMXModes>
+    </FixtureType>
+</GDTF>"#;
+
+    let parsed = parse_gdtf_xml(xml).expect("Bare ampersands in text should be tolerated");
+    assert_eq!(parsed.name, "Amp Fixture");
+    assert_eq!(parsed.modes.len(), 1);
+    assert_eq!(parsed.modes[0].channels, vec!["Dimmer".to_string()]);
+}
+
 #[test]
 fn test_generic_fixtures_available() {
     let generics = get_generic_fixtures();

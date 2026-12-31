@@ -116,12 +116,13 @@ impl GdtfShareClient {
     /// Entries without a fixture or manufacturer name are skipped and missing
     /// optional fields are tolerated. Returned items are never installed or
     /// generic, and their modes carry only name and footprint (no channels or
-    /// bounds).
+    /// bounds). The response body is capped at 100 MiB to leave room for the
+    /// catalog to grow while still bounding memory use.
     ///
     /// # Errors
     ///
-    /// Returns an error when the request fails or the response is not JSON with a
-    /// `list` array.
+    /// Returns an error when the request fails, the response exceeds the size
+    /// cap, or it is not JSON with a `list` array.
     pub fn fetch_catalog_list(&self) -> Result<Vec<GdtfCatalogItem>, String> {
         let agent = self.agent.lock().map_err(|e| e.to_string())?.clone();
         let mut response = agent
@@ -131,6 +132,8 @@ impl GdtfShareClient {
 
         let raw_val: Value = response
             .body_mut()
+            .with_config()
+            .limit(100 * 1024 * 1024)
             .read_json()
             .map_err(|e| format!("Failed to parse catalog JSON: {}", e))?;
 
