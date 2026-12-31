@@ -87,7 +87,9 @@ and tests.
 `parse_gdtf_archive(&[u8]) -> Result<ParsedGdtfFixture, String>` reads
 `description.xml` from the in-memory ZIP archive, at the root or in a
 subdirectory (`ends_with("/description.xml")`); the first match wins. A missing
-or invalid archive returns an explicit error.
+or invalid archive returns an explicit error. Attribute values are decoded with
+implicit XML 1.0 normalization before parsing, and bare `&` characters in text
+are tolerated rather than rejecting the description.
 
 ### Modes and channels
 
@@ -251,11 +253,12 @@ connect timeout, a **60 s** read timeout, and cookie support enabled in
 
 Login sends `{ "user", "password" }` and expects `{ result, error, notice }`.
 `is_logged_in()` only reflects an in-memory flag; `logout()` clears it and
-**recreates the agent**, dropping session cookies. `fetch_catalog_list()` ignores
-entries without `fixture` or `manufacturer`, tolerates missing fields, converts
-`rating` (numeric or textual), and creates modes with `channels: None`,
-`panBounds: None`, `tiltBounds: None`. `download_gdtf_file` returns raw bytes;
-parsing and validation happen afterwards.
+**recreates the agent**, dropping session cookies. `fetch_catalog_list()` caps
+the response body at 100 MiB, ignores entries without `fixture` or
+`manufacturer`, tolerates missing fields, converts `rating` (numeric or
+textual), and creates modes with `channels: None`, `panBounds: None`,
+`tiltBounds: None`. `download_gdtf_file` returns raw bytes; parsing and
+validation happen afterwards.
 
 ### Cache layout
 
@@ -473,7 +476,11 @@ Per fixture it collects:
 | `Address` (with `break`)         | One or more addresses with their break        |
 
 Repeated `Address` elements are all kept. The final choice prefers break `0` or
-`1`, then the first available address.
+`1`, then the first available address. Attributes are normalized per XML 1.0,
+and tracked element text resolves character and predefined entity references;
+an unresolved entity reference leaves that field unset instead of joining the
+surrounding text. Bare `&` characters are kept literally in tracked fields and
+ignored in untracked text.
 
 ### DMX addressing
 
@@ -595,8 +602,11 @@ resolved definitions.
 ### Tests
 
 `tests/show/mvr.rs` covers: all `parse_dmx_address` forms and bounds, `parse_mvr_xml`
-layers/fixtures/spec/mode/FID/addresses, a full import with an embedded GDTF
-(groups, patch, universes, definitions), Dimmer and RGBW PAR generic fallbacks,
+layers/fixtures/spec/mode/FID/addresses, unresolved entity references leaving
+fields unset, valid character and predefined entities resolving, bare
+ampersands tolerated in tracked and untracked text, a full import with an
+embedded GDTF (groups, patch, universes, definitions), Dimmer and RGBW PAR
+generic fallbacks,
 an archive without XML (explicit error), the UV false positive (`Chauvet Spot` →
 Moving Head Spot), `sanitize_group_name`/`is_default_layer`, `allocate_fixture_ids`
 (uniques, collisions, mixed valid/missing), `disambiguate_fixture_name` (unique,

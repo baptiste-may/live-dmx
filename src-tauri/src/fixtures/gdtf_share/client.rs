@@ -28,13 +28,21 @@ impl Default for GdtfShareClient {
     }
 }
 
+/// Builds an HTTP agent that keeps cookies and uses a 15 s connect timeout
+/// and a 60 s per-read timeout.
+fn build_agent() -> Agent {
+    Agent::new_with_config(
+        Agent::config_builder()
+            .timeout_connect(Some(Duration::from_secs(15)))
+            .timeout_per_read(Some(Duration::from_secs(60)))
+            .build(),
+    )
+}
+
 impl GdtfShareClient {
     /// Creates a logged-out client with a 15 s connect and 60 s read timeout.
     pub fn new() -> Self {
-        let agent = ureq::builder()
-            .timeout_connect(Duration::from_secs(15))
-            .timeout_read(Duration::from_secs(60))
-            .build();
+        let agent = build_agent();
 
         Self {
             agent: Arc::new(Mutex::new(agent)),
@@ -68,14 +76,14 @@ impl GdtfShareClient {
             "password": pass,
         });
 
-        let response = agent
+        let mut response = agent
             .post("https://gdtf-share.com/apis/public/login.php")
-            .set("Content-Type", "application/json")
             .send_json(payload)
             .map_err(|e| format!("Login request failed: {}", e))?;
 
         let login_res: GdtfLoginResponse = response
-            .into_json()
+            .body_mut()
+            .read_json()
             .map_err(|e| format!("Failed to parse login response: {}", e))?;
 
         if login_res.result {
@@ -100,10 +108,7 @@ impl GdtfShareClient {
             .unwrap_or_else(|e| e.into_inner());
         *auth = false;
         let mut agent_lock = self.agent.lock().unwrap_or_else(|e| e.into_inner());
-        *agent_lock = ureq::builder()
-            .timeout_connect(Duration::from_secs(15))
-            .timeout_read(Duration::from_secs(60))
-            .build();
+        *agent_lock = build_agent();
     }
 
     /// Fetches the online fixture list.
@@ -111,21 +116,25 @@ impl GdtfShareClient {
     /// Entries without a fixture or manufacturer name are skipped and missing
     /// optional fields are tolerated. Returned items are never installed or
     /// generic, and their modes carry only name and footprint (no channels or
-    /// bounds).
+    /// bounds). The response body is capped at 100 MiB to leave room for the
+    /// catalog to grow while still bounding memory use.
     ///
     /// # Errors
     ///
-    /// Returns an error when the request fails or the response is not JSON with a
-    /// `list` array.
+    /// Returns an error when the request fails, the response exceeds the size
+    /// cap, or it is not JSON with a `list` array.
     pub fn fetch_catalog_list(&self) -> Result<Vec<GdtfCatalogItem>, String> {
         let agent = self.agent.lock().map_err(|e| e.to_string())?.clone();
-        let response = agent
+        let mut response = agent
             .get("https://gdtf-share.com/apis/public/getList.php")
             .call()
             .map_err(|e| format!("Failed to fetch GDTF-Share catalog: {}", e))?;
 
         let raw_val: Value = response
-            .into_json()
+            .body_mut()
+            .with_config()
+            .limit(100 * 1024 * 1024)
+            .read_json()
             .map_err(|e| format!("Failed to parse catalog JSON: {}", e))?;
 
         let list_array = raw_val
@@ -232,13 +241,13 @@ impl GdtfShareClient {
             rid
         );
 
-        let response = agent
+        let mut response = agent
             .get(&url)
             .call()
             .map_err(|e| format!("Failed to download GDTF file (rid {}): {}", rid, e))?;
 
         let mut bytes = Vec::new();
-        let mut reader = response.into_reader();
+        let mut reader = response.body_mut().as_reader();
         std::io::copy(&mut reader, &mut bytes)
             .map_err(|e| format!("Failed to read downloaded GDTF file: {}", e))?;
 

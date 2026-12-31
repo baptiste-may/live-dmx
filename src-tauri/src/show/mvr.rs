@@ -14,6 +14,7 @@ use std::path::Path;
 
 use quick_xml::events::Event;
 use quick_xml::reader::Reader;
+use quick_xml::XmlVersion;
 use tauri::{AppHandle, Manager};
 
 use crate::fixtures::generic::get_generic_fixtures;
@@ -141,7 +142,7 @@ enum TagState {
 /// Returns an error if the XML is malformed (with the byte position of the failure).
 pub fn parse_mvr_xml(xml: &str) -> Result<MvrScene, String> {
     let mut reader = Reader::from_str(xml);
-    reader.config_mut().trim_text(true);
+    reader.config_mut().allow_dangling_amp = true;
 
     let mut scene = MvrScene::default();
     let mut current_layer: Option<MvrLayer> = None;
@@ -149,6 +150,8 @@ pub fn parse_mvr_xml(xml: &str) -> Result<MvrScene, String> {
     let mut root_fixtures: Vec<MvrFixture> = Vec::new();
 
     let mut current_tag = TagState::None;
+    let mut current_text = String::new();
+    let mut current_text_unresolved = false;
     let mut current_address_break: u32 = 0;
 
     let mut buf = Vec::new();
@@ -156,14 +159,17 @@ pub fn parse_mvr_xml(xml: &str) -> Result<MvrScene, String> {
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(ref e)) => match e.name().as_ref() {
-                b"Layer" => {
+                "Layer" => {
                     let mut name = String::new();
                     let mut uuid = None;
                     for attr in e.attributes().flatten() {
-                        let val = attr.unescape_value().unwrap_or_default().into_owned();
+                        let val = attr
+                            .normalized_value(XmlVersion::Implicit1_0)
+                            .unwrap_or_default()
+                            .into_owned();
                         match attr.key.as_ref() {
-                            b"name" => name = val,
-                            b"uuid" => uuid = Some(val),
+                            "name" => name = val,
+                            "uuid" => uuid = Some(val),
                             _ => {}
                         }
                     }
@@ -176,14 +182,17 @@ pub fn parse_mvr_xml(xml: &str) -> Result<MvrScene, String> {
                         fixtures: Vec::new(),
                     });
                 }
-                b"Fixture" => {
+                "Fixture" => {
                     let mut name = String::new();
                     let mut uuid = None;
                     for attr in e.attributes().flatten() {
-                        let val = attr.unescape_value().unwrap_or_default().into_owned();
+                        let val = attr
+                            .normalized_value(XmlVersion::Implicit1_0)
+                            .unwrap_or_default()
+                            .into_owned();
                         match attr.key.as_ref() {
-                            b"name" => name = val,
-                            b"uuid" => uuid = Some(val),
+                            "name" => name = val,
+                            "uuid" => uuid = Some(val),
                             _ => {}
                         }
                     }
@@ -198,17 +207,41 @@ pub fn parse_mvr_xml(xml: &str) -> Result<MvrScene, String> {
                         addresses: Vec::new(),
                     });
                 }
-                b"GDTFSpec" => current_tag = TagState::GdtfSpec,
-                b"GDTFMode" => current_tag = TagState::GdtfMode,
-                b"FixtureID" => current_tag = TagState::FixtureId,
-                b"FixtureIDNumeric" => current_tag = TagState::FixtureIdNumeric,
-                b"UnitNumber" => current_tag = TagState::UnitNumber,
-                b"Address" => {
+                "GDTFSpec" => {
+                    current_tag = TagState::GdtfSpec;
+                    current_text.clear();
+                    current_text_unresolved = false;
+                }
+                "GDTFMode" => {
+                    current_tag = TagState::GdtfMode;
+                    current_text.clear();
+                    current_text_unresolved = false;
+                }
+                "FixtureID" => {
+                    current_tag = TagState::FixtureId;
+                    current_text.clear();
+                    current_text_unresolved = false;
+                }
+                "FixtureIDNumeric" => {
+                    current_tag = TagState::FixtureIdNumeric;
+                    current_text.clear();
+                    current_text_unresolved = false;
+                }
+                "UnitNumber" => {
+                    current_tag = TagState::UnitNumber;
+                    current_text.clear();
+                    current_text_unresolved = false;
+                }
+                "Address" => {
                     current_tag = TagState::Address;
+                    current_text.clear();
+                    current_text_unresolved = false;
                     current_address_break = 0;
                     for attr in e.attributes().flatten() {
-                        if attr.key.as_ref() == b"break" {
-                            let val = attr.unescape_value().unwrap_or_default();
+                        if attr.key.as_ref() == "break" {
+                            let val = attr
+                                .normalized_value(XmlVersion::Implicit1_0)
+                                .unwrap_or_default();
                             current_address_break = val.parse::<u32>().unwrap_or(0);
                         }
                     }
@@ -216,55 +249,30 @@ pub fn parse_mvr_xml(xml: &str) -> Result<MvrScene, String> {
                 _ => {}
             },
             Ok(Event::Text(ref t)) => {
-                let text = t.unescape().unwrap_or_default().trim().to_string();
-                if let Some(fixture) = fixture_stack.last_mut() {
-                    match current_tag {
-                        TagState::GdtfSpec => {
-                            if !text.is_empty() {
-                                fixture.gdtf_spec = Some(text);
-                            }
-                        }
-                        TagState::GdtfMode => {
-                            if !text.is_empty() {
-                                fixture.gdtf_mode = Some(text);
-                            }
-                        }
-                        TagState::FixtureId => {
-                            if !text.is_empty() {
-                                fixture.fixture_id = Some(text);
-                            }
-                        }
-                        TagState::FixtureIdNumeric => {
-                            if let Ok(num) = text.parse::<u32>() {
-                                fixture.fixture_id_numeric = Some(num);
-                            }
-                        }
-                        TagState::UnitNumber => {
-                            if let Ok(num) = text.parse::<u32>() {
-                                fixture.unit_number = Some(num);
-                            }
-                        }
-                        TagState::Address => {
-                            if !text.is_empty() {
-                                let (universe, address) = parse_dmx_address(&text);
-                                fixture.addresses.push(MvrAddress {
-                                    break_id: current_address_break,
-                                    universe,
-                                    address,
-                                });
-                            }
-                        }
-                        TagState::None => {}
+                if current_tag != TagState::None {
+                    current_text.push_str(&t.xml10_content());
+                }
+            }
+            Ok(Event::GeneralRef(ref r)) => {
+                if current_tag != TagState::None {
+                    if let Ok(Some(ch)) = r.resolve_char_ref() {
+                        current_text.push(ch);
+                    } else if let Some(value) =
+                        quick_xml::escape::resolve_predefined_entity(r.as_ref())
+                    {
+                        current_text.push_str(value);
+                    } else {
+                        current_text_unresolved = true;
                     }
                 }
             }
             Ok(Event::End(ref e)) => match e.name().as_ref() {
-                b"Layer" => {
+                "Layer" => {
                     if let Some(layer) = current_layer.take() {
                         scene.layers.push(layer);
                     }
                 }
-                b"Fixture" => {
+                "Fixture" => {
                     if let Some(fixture) = fixture_stack.pop() {
                         if let Some(layer) = current_layer.as_mut() {
                             layer.fixtures.push(fixture);
@@ -273,9 +281,56 @@ pub fn parse_mvr_xml(xml: &str) -> Result<MvrScene, String> {
                         }
                     }
                 }
-                b"GDTFSpec" | b"GDTFMode" | b"FixtureID" | b"FixtureIDNumeric" | b"UnitNumber"
-                | b"Address" => {
+                "GDTFSpec" | "GDTFMode" | "FixtureID" | "FixtureIDNumeric" | "UnitNumber"
+                | "Address" => {
+                    let text = if current_text_unresolved {
+                        String::new()
+                    } else {
+                        current_text.trim().to_string()
+                    };
+                    if let Some(fixture) = fixture_stack.last_mut() {
+                        match current_tag {
+                            TagState::GdtfSpec => {
+                                if !text.is_empty() {
+                                    fixture.gdtf_spec = Some(text);
+                                }
+                            }
+                            TagState::GdtfMode => {
+                                if !text.is_empty() {
+                                    fixture.gdtf_mode = Some(text);
+                                }
+                            }
+                            TagState::FixtureId => {
+                                if !text.is_empty() {
+                                    fixture.fixture_id = Some(text);
+                                }
+                            }
+                            TagState::FixtureIdNumeric => {
+                                if let Ok(num) = text.parse::<u32>() {
+                                    fixture.fixture_id_numeric = Some(num);
+                                }
+                            }
+                            TagState::UnitNumber => {
+                                if let Ok(num) = text.parse::<u32>() {
+                                    fixture.unit_number = Some(num);
+                                }
+                            }
+                            TagState::Address => {
+                                if !text.is_empty() {
+                                    let (universe, address) = parse_dmx_address(&text);
+                                    fixture.addresses.push(MvrAddress {
+                                        break_id: current_address_break,
+                                        universe,
+                                        address,
+                                    });
+                                }
+                            }
+                            TagState::None => {}
+                        }
+                    }
                     current_tag = TagState::None;
+                    current_text.clear();
+                    current_text_unresolved = false;
                 }
                 _ => {}
             },

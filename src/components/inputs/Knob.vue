@@ -14,14 +14,7 @@ const props = withDefaults(
     unit?: string;
     showValue?: boolean;
     color?:
-      | "primary"
-      | "secondary"
-      | "accent"
-      | "info"
-      | "success"
-      | "warning"
-      | "error"
-      | "neutral";
+      "primary" | "secondary" | "accent" | "info" | "success" | "warning" | "error" | "neutral";
     size?: "sm" | "md" | "lg" | "xl" | number | string;
     defaultValue?: number;
   }>(),

@@ -1,0 +1,39 @@
+diff --git a/app/components/Collapse.vue b/app/components/Collapse.vue
+index c20dbc57ba38697f650b3028601a97aacaf5249f..bcfad0a8dff94513f58c0c04f5135abddea07989 100644
+--- a/app/components/Collapse.vue
++++ b/app/components/Collapse.vue
+@@ -12,7 +12,7 @@ const props = defineProps<{
+   value?: any
+ }>()
+ 
+-const isOpen = defineModel('open', { default: false })
++const isOpen = defineModel<boolean>('open', { default: false })
+ 
+ const accordionValue = inject('accordion-value', ref(null))
+ const useAccordion = accordionValue.value !== null
+diff --git a/app/components/Dropdown.vue b/app/components/Dropdown.vue
+index 9735786747ad3233eb93a75917804941b81780cb..f899d19ac1a9422eae7e3f3c197e5e3ba7a8a275 100644
+--- a/app/components/Dropdown.vue
++++ b/app/components/Dropdown.vue
+@@ -36,7 +36,7 @@ const props = withDefaults(
+ )
+ 
+ // Dropdown Visibility
+-const isOpen = defineModel('open', { default: false })
++const isOpen = defineModel<boolean>('open', { default: false })
+ provide('isDropdownOpen', isOpen)
+ 
+ const autoFocus = ref(props.autoFocus)
+diff --git a/app/components/Tooltip.vue b/app/components/Tooltip.vue
+index 8c8f889baff6eed5e48e8ad34237bb513242eedc..530299decdd1c7229ba458a0e74ba7a31f0988ab 100644
+--- a/app/components/Tooltip.vue
++++ b/app/components/Tooltip.vue
+@@ -39,7 +39,7 @@ const isPopoverMode = computed(() => {
+ })
+ 
+ // Popover mode setup
+-const isOpen = defineModel('open', { default: false })
++const isOpen = defineModel<boolean>('open', { default: false })
+ provide('isTooltipOpen', isOpen)
+ 
+ const uniqueId = useId()

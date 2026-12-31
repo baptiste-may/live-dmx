@@ -307,7 +307,6 @@ fn test_calculate_effect_factor_width() {
         alignment: None,
         bounce: false,
         width: 50,
-        ..Default::default()
     };
     // At elapsed 0.75 with 50% width, fixture is in inactive portion (> 0.5) -> 0.0
     let factor_50_late = calculate_effect_factor(&state_pulse, 0.75, 0, 1, 1, 60);
@@ -319,7 +318,6 @@ fn test_calculate_effect_factor_width() {
         alignment: None,
         bounce: false,
         width: 0,
-        ..Default::default()
     };
     let factor_0 = calculate_effect_factor(&state_pulse_0, 0.25, 0, 1, 1, 60);
     assert_eq!(factor_0, 0.0);
