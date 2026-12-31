@@ -150,6 +150,7 @@ pub fn parse_mvr_xml(xml: &str) -> Result<MvrScene, String> {
 
     let mut current_tag = TagState::None;
     let mut current_text = String::new();
+    let mut current_text_unresolved = false;
     let mut current_address_break: u32 = 0;
 
     let mut buf = Vec::new();
@@ -208,26 +209,32 @@ pub fn parse_mvr_xml(xml: &str) -> Result<MvrScene, String> {
                 "GDTFSpec" => {
                     current_tag = TagState::GdtfSpec;
                     current_text.clear();
+                    current_text_unresolved = false;
                 }
                 "GDTFMode" => {
                     current_tag = TagState::GdtfMode;
                     current_text.clear();
+                    current_text_unresolved = false;
                 }
                 "FixtureID" => {
                     current_tag = TagState::FixtureId;
                     current_text.clear();
+                    current_text_unresolved = false;
                 }
                 "FixtureIDNumeric" => {
                     current_tag = TagState::FixtureIdNumeric;
                     current_text.clear();
+                    current_text_unresolved = false;
                 }
                 "UnitNumber" => {
                     current_tag = TagState::UnitNumber;
                     current_text.clear();
+                    current_text_unresolved = false;
                 }
                 "Address" => {
                     current_tag = TagState::Address;
                     current_text.clear();
+                    current_text_unresolved = false;
                     current_address_break = 0;
                     for attr in e.attributes().flatten() {
                         if attr.key.as_ref() == "break" {
@@ -253,6 +260,8 @@ pub fn parse_mvr_xml(xml: &str) -> Result<MvrScene, String> {
                         quick_xml::escape::resolve_predefined_entity(r.as_ref())
                     {
                         current_text.push_str(value);
+                    } else {
+                        current_text_unresolved = true;
                     }
                 }
             }
@@ -273,7 +282,11 @@ pub fn parse_mvr_xml(xml: &str) -> Result<MvrScene, String> {
                 }
                 "GDTFSpec" | "GDTFMode" | "FixtureID" | "FixtureIDNumeric" | "UnitNumber"
                 | "Address" => {
-                    let text = current_text.trim().to_string();
+                    let text = if current_text_unresolved {
+                        String::new()
+                    } else {
+                        current_text.trim().to_string()
+                    };
                     if let Some(fixture) = fixture_stack.last_mut() {
                         match current_tag {
                             TagState::GdtfSpec => {
@@ -316,6 +329,7 @@ pub fn parse_mvr_xml(xml: &str) -> Result<MvrScene, String> {
                     }
                     current_tag = TagState::None;
                     current_text.clear();
+                    current_text_unresolved = false;
                 }
                 _ => {}
             },

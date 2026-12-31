@@ -93,6 +93,66 @@ fn test_parse_mvr_xml() {
     assert_eq!(scene.layers[1].fixtures[0].addresses[0].address, 1);
 }
 
+#[test]
+fn test_parse_mvr_xml_unresolved_entities_leave_fields_unset() {
+    let fixture = parse_single_fixture(
+        r#"
+            <GDTFSpec>Clay&missing;Paky</GDTFSpec>
+            <GDTFMode>Mode&missing;1</GDTFMode>
+            <FixtureID>1&missing;02</FixtureID>
+            <FixtureIDNumeric>1&missing;02</FixtureIDNumeric>
+            <UnitNumber>1&missing;02</UnitNumber>
+            <Addresses><Address>1&missing;02</Address></Addresses>
+        "#,
+    );
+    assert_eq!(fixture.gdtf_spec, None);
+    assert_eq!(fixture.gdtf_mode, None);
+    assert_eq!(fixture.fixture_id, None);
+    assert_eq!(fixture.fixture_id_numeric, None);
+    assert_eq!(fixture.unit_number, None);
+    assert!(fixture.addresses.is_empty());
+}
+
+#[test]
+fn test_parse_mvr_xml_resolves_character_and_predefined_entities() {
+    let fixture = parse_single_fixture(
+        r#"
+            <GDTFSpec>Clay&amp;Paky</GDTFSpec>
+            <GDTFMode>Mode&#32;1</GDTFMode>
+            <FixtureID>1&#48;1</FixtureID>
+            <FixtureIDNumeric>1&#48;2</FixtureIDNumeric>
+            <UnitNumber>2&#48;3</UnitNumber>
+            <Addresses><Address>1&#46;5</Address></Addresses>
+        "#,
+    );
+    assert_eq!(fixture.gdtf_spec.as_deref(), Some("Clay&Paky"));
+    assert_eq!(fixture.gdtf_mode.as_deref(), Some("Mode 1"));
+    assert_eq!(fixture.fixture_id.as_deref(), Some("101"));
+    assert_eq!(fixture.fixture_id_numeric, Some(102));
+    assert_eq!(fixture.unit_number, Some(203));
+    assert_eq!(fixture.addresses.len(), 1);
+    assert_eq!(fixture.addresses[0].universe, 1);
+    assert_eq!(fixture.addresses[0].address, 5);
+}
+
+fn parse_single_fixture(fields: &str) -> MvrFixture {
+    let xml = format!(
+        r#"<GeneralSceneDescription>
+  <Scene>
+    <Layers>
+      <Layer name="Main">
+        <ChildList>
+          <Fixture name="Spot">{fields}</Fixture>
+        </ChildList>
+      </Layer>
+    </Layers>
+  </Scene>
+</GeneralSceneDescription>"#
+    );
+    let mut scene = parse_mvr_xml(&xml).expect("Fixture fields should parse");
+    scene.layers.remove(0).fixtures.remove(0)
+}
+
 fn create_test_gdtf_bytes(fixture_name: &str, manufacturer: &str, channels: &[&str]) -> Vec<u8> {
     let mut channels_xml = String::new();
     for (i, ch) in channels.iter().enumerate() {

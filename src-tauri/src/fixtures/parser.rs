@@ -4,7 +4,8 @@
 //!
 //! See `docs/contributing/fixtures.md` (GDTF parser section).
 
-use quick_xml::events::Event;
+use quick_xml::events::attributes::Attribute;
+use quick_xml::events::{BytesStart, Event};
 use quick_xml::reader::Reader;
 use quick_xml::XmlVersion;
 use serde::{Deserialize, Serialize};
@@ -204,6 +205,66 @@ struct ModeMovementBounds {
     tilt: Option<[i32; 2]>,
 }
 
+/// Returns the decoded value of an XML attribute using implicit XML 1.0 normalization.
+fn normalized_attr_value(attr: &Attribute<'_>) -> String {
+    attr.normalized_value(XmlVersion::Implicit1_0)
+        .unwrap_or_default()
+        .into_owned()
+}
+
+/// Parses a normalized XML attribute value as a `usize`, or `None` when invalid.
+fn parse_usize_attr(attr: &Attribute<'_>) -> Option<usize> {
+    normalized_attr_value(attr).parse().ok()
+}
+
+/// Reads the `Geometry`, `DMXBreak` and `DMXOffset` attributes shared by
+/// `GeometryReference` and `Break` elements.
+///
+/// Returns the optional target geometry, the DMX break (defaulting to 1 and
+/// ignoring invalid or zero values) and the optional DMX offset.
+fn parse_dmx_reference_attributes(e: &BytesStart) -> (Option<String>, usize, Option<usize>) {
+    let mut target = None;
+    let mut dmx_break = 1;
+    let mut dmx_offset = None;
+    for attr in e.attributes().flatten() {
+        match attr.key.as_ref() {
+            "Geometry" => target = Some(normalized_attr_value(&attr)),
+            "DMXBreak" => {
+                if let Some(value) = parse_usize_attr(&attr) {
+                    if value > 0 {
+                        dmx_break = value;
+                    }
+                }
+            }
+            "DMXOffset" => dmx_offset = parse_usize_attr(&attr),
+            _ => {}
+        }
+    }
+    (target, dmx_break, dmx_offset)
+}
+
+/// Records a positive DMX offset for a target geometry reference under the current root geometry.
+fn record_geometry_reference(
+    geometry_references: &mut std::collections::HashMap<
+        (Option<String>, String, usize),
+        Vec<usize>,
+    >,
+    root_geometry: &Option<String>,
+    target: &Option<String>,
+    dmx_break: usize,
+    dmx_offset: Option<usize>,
+) {
+    let (Some(target), Some(offset)) = (target.as_deref(), dmx_offset) else {
+        return;
+    };
+    if offset > 0 {
+        geometry_references
+            .entry((root_geometry.clone(), target.to_string(), dmx_break))
+            .or_default()
+            .push(offset);
+    }
+}
+
 /// Handles a `LogicalChannel` element inside a `DMXChannel`.
 ///
 /// Registers the channel name at every instance offset (`break_offsets` plus the
@@ -228,26 +289,9 @@ fn handle_logical_channel(
     let mut phys_to = None;
     for attr in e.attributes().flatten() {
         match attr.key.as_ref() {
-            "Attribute" => {
-                attribute_name = attr
-                    .normalized_value(XmlVersion::Implicit1_0)
-                    .unwrap_or_default()
-                    .into_owned();
-            }
-            "PhysicalFrom" => {
-                phys_from = Some(
-                    attr.normalized_value(XmlVersion::Implicit1_0)
-                        .unwrap_or_default()
-                        .into_owned(),
-                );
-            }
-            "PhysicalTo" => {
-                phys_to = Some(
-                    attr.normalized_value(XmlVersion::Implicit1_0)
-                        .unwrap_or_default()
-                        .into_owned(),
-                );
-            }
+            "Attribute" => attribute_name = normalized_attr_value(&attr),
+            "PhysicalFrom" => phys_from = Some(normalized_attr_value(&attr)),
+            "PhysicalTo" => phys_to = Some(normalized_attr_value(&attr)),
             _ => {}
         }
     }
@@ -368,55 +412,31 @@ fn handle_channel_function(
     for attr in e.attributes().flatten() {
         match attr.key.as_ref() {
             "Attribute" => {
-                let val = attr
-                    .normalized_value(XmlVersion::Implicit1_0)
-                    .unwrap_or_default()
-                    .into_owned();
+                let val = normalized_attr_value(&attr);
                 if !val.is_empty() {
                     func_attr = Some(val);
                 }
             }
             "Name" => {
-                let val = attr
-                    .normalized_value(XmlVersion::Implicit1_0)
-                    .unwrap_or_default()
-                    .into_owned();
+                let val = normalized_attr_value(&attr);
                 if !val.is_empty() {
                     func_name = Some(val);
                 }
             }
             "Default" => {
-                let val = attr
-                    .normalized_value(XmlVersion::Implicit1_0)
-                    .unwrap_or_default()
-                    .into_owned();
+                let val = normalized_attr_value(&attr);
                 if !val.is_empty() {
                     default_str = Some(val);
                 }
             }
             "DMXFrom" => {
-                let val = attr
-                    .normalized_value(XmlVersion::Implicit1_0)
-                    .unwrap_or_default()
-                    .into_owned();
+                let val = normalized_attr_value(&attr);
                 if !val.is_empty() {
                     dmx_from_str = Some(val);
                 }
             }
-            "PhysicalFrom" => {
-                phys_from = Some(
-                    attr.normalized_value(XmlVersion::Implicit1_0)
-                        .unwrap_or_default()
-                        .into_owned(),
-                );
-            }
-            "PhysicalTo" => {
-                phys_to = Some(
-                    attr.normalized_value(XmlVersion::Implicit1_0)
-                        .unwrap_or_default()
-                        .into_owned(),
-                );
-            }
+            "PhysicalFrom" => phys_from = Some(normalized_attr_value(&attr)),
+            "PhysicalTo" => phys_to = Some(normalized_attr_value(&attr)),
             _ => {}
         }
     }
@@ -549,18 +569,8 @@ fn handle_channel_set(
     let mut dmx_from = String::new();
     for attr in e.attributes().flatten() {
         match attr.key.as_ref() {
-            "Name" => {
-                name = attr
-                    .normalized_value(XmlVersion::Implicit1_0)
-                    .unwrap_or_default()
-                    .into_owned()
-            }
-            "DMXFrom" => {
-                dmx_from = attr
-                    .normalized_value(XmlVersion::Implicit1_0)
-                    .unwrap_or_default()
-                    .into_owned()
-            }
+            "Name" => name = normalized_attr_value(&attr),
+            "DMXFrom" => dmx_from = normalized_attr_value(&attr),
             _ => {}
         }
     }
@@ -690,80 +700,28 @@ pub fn parse_gdtf_xml(xml: &str) -> Result<ParsedGdtfFixture, String> {
                     if in_geometries {
                         geometries_depth += 1;
                     }
-                    let mut target_geom = None;
-                    let mut dmx_offset_attr = None;
-                    for attr in e.attributes().flatten() {
-                        match attr.key.as_ref() {
-                            "Geometry" => {
-                                target_geom = Some(
-                                    attr.normalized_value(XmlVersion::Implicit1_0)
-                                        .unwrap_or_default()
-                                        .into_owned(),
-                                )
-                            }
-                            "DMXOffset" => {
-                                dmx_offset_attr = attr
-                                    .normalized_value(XmlVersion::Implicit1_0)
-                                    .unwrap_or_default()
-                                    .parse::<usize>()
-                                    .ok()
-                            }
-                            _ => {}
-                        }
-                    }
-                    if let (Some(ref target), Some(off)) = (&target_geom, dmx_offset_attr) {
-                        if off > 0 {
-                            geometry_references
-                                .entry((current_root_geometry.clone(), target.clone(), 1))
-                                .or_default()
-                                .push(off);
-                        }
-                    }
+                    let (target_geom, _, dmx_offset) = parse_dmx_reference_attributes(e);
+                    record_geometry_reference(
+                        &mut geometry_references,
+                        &current_root_geometry,
+                        &target_geom,
+                        1,
+                        dmx_offset,
+                    );
                     current_geometry_reference_target = target_geom;
                 }
                 "Break" => {
                     if in_geometries {
                         geometries_depth += 1;
                     }
-                    if let Some(ref target) = current_geometry_reference_target {
-                        let mut dmx_break = 1;
-                        let mut dmx_offset = None;
-                        for attr in e.attributes().flatten() {
-                            match attr.key.as_ref() {
-                                "DMXBreak" => {
-                                    if let Ok(b) = attr
-                                        .normalized_value(XmlVersion::Implicit1_0)
-                                        .unwrap_or_default()
-                                        .parse::<usize>()
-                                    {
-                                        if b > 0 {
-                                            dmx_break = b;
-                                        }
-                                    }
-                                }
-                                "DMXOffset" => {
-                                    dmx_offset = attr
-                                        .normalized_value(XmlVersion::Implicit1_0)
-                                        .unwrap_or_default()
-                                        .parse::<usize>()
-                                        .ok();
-                                }
-                                _ => {}
-                            }
-                        }
-                        if let Some(off) = dmx_offset {
-                            if off > 0 {
-                                geometry_references
-                                    .entry((
-                                        current_root_geometry.clone(),
-                                        target.clone(),
-                                        dmx_break,
-                                    ))
-                                    .or_default()
-                                    .push(off);
-                            }
-                        }
-                    }
+                    let (_, dmx_break, dmx_offset) = parse_dmx_reference_attributes(e);
+                    record_geometry_reference(
+                        &mut geometry_references,
+                        &current_root_geometry,
+                        &current_geometry_reference_target,
+                        dmx_break,
+                        dmx_offset,
+                    );
                 }
                 "DMXMode" => {
                     in_dmx_mode = true;
@@ -779,12 +737,8 @@ pub fn parse_gdtf_xml(xml: &str) -> Result<ParsedGdtfFixture, String> {
                     current_function_is_shutter = false;
 
                     for attr in e.attributes().flatten() {
-                        let key = attr.key.as_ref();
-                        let val = attr
-                            .normalized_value(XmlVersion::Implicit1_0)
-                            .unwrap_or_default()
-                            .into_owned();
-                        match key {
+                        let val = normalized_attr_value(&attr);
+                        match attr.key.as_ref() {
                             "Name" => current_mode_name = Some(val),
                             "ShortName" if !val.is_empty() => {
                                 current_mode_short_name = Some(val);
@@ -809,21 +763,14 @@ pub fn parse_gdtf_xml(xml: &str) -> Result<ParsedGdtfFixture, String> {
                         for attr in e.attributes().flatten() {
                             match attr.key.as_ref() {
                                 "DMXBreak" => {
-                                    if let Ok(b) = attr
-                                        .normalized_value(XmlVersion::Implicit1_0)
-                                        .unwrap_or_default()
-                                        .parse::<usize>()
-                                    {
+                                    if let Some(b) = parse_usize_attr(&attr) {
                                         if b > 0 {
                                             channel_dmx_break = b;
                                         }
                                     }
                                 }
                                 "Offset" => {
-                                    let offset_str = attr
-                                        .normalized_value(XmlVersion::Implicit1_0)
-                                        .unwrap_or_default()
-                                        .into_owned();
+                                    let offset_str = normalized_attr_value(&attr);
                                     for part in offset_str.split(',') {
                                         let trimmed = part.trim();
                                         if let Ok(num) = trimmed.parse::<usize>() {
@@ -834,10 +781,7 @@ pub fn parse_gdtf_xml(xml: &str) -> Result<ParsedGdtfFixture, String> {
                                     }
                                 }
                                 "Geometry" => {
-                                    current_channel_geometry = attr
-                                        .normalized_value(XmlVersion::Implicit1_0)
-                                        .unwrap_or_default()
-                                        .into_owned();
+                                    current_channel_geometry = normalized_attr_value(&attr);
                                 }
                                 _ => {}
                             }
@@ -871,11 +815,7 @@ pub fn parse_gdtf_xml(xml: &str) -> Result<ParsedGdtfFixture, String> {
                     if geometries_depth == 1 {
                         for attr in e.attributes().flatten() {
                             if attr.key.as_ref() == "Name" {
-                                current_root_geometry = Some(
-                                    attr.normalized_value(XmlVersion::Implicit1_0)
-                                        .unwrap_or_default()
-                                        .into_owned(),
-                                );
+                                current_root_geometry = Some(normalized_attr_value(&attr));
                             }
                         }
                     }
@@ -930,88 +870,24 @@ pub fn parse_gdtf_xml(xml: &str) -> Result<ParsedGdtfFixture, String> {
                     );
                 }
                 "GeometryReference" => {
-                    let mut target_geom = None;
-                    let mut dmx_break = 1;
-                    let mut dmx_offset_attr = None;
-                    for attr in e.attributes().flatten() {
-                        match attr.key.as_ref() {
-                            "Geometry" => {
-                                target_geom = Some(
-                                    attr.normalized_value(XmlVersion::Implicit1_0)
-                                        .unwrap_or_default()
-                                        .into_owned(),
-                                )
-                            }
-                            "DMXBreak" => {
-                                if let Ok(b) = attr
-                                    .normalized_value(XmlVersion::Implicit1_0)
-                                    .unwrap_or_default()
-                                    .parse::<usize>()
-                                {
-                                    if b > 0 {
-                                        dmx_break = b;
-                                    }
-                                }
-                            }
-                            "DMXOffset" => {
-                                dmx_offset_attr = attr
-                                    .normalized_value(XmlVersion::Implicit1_0)
-                                    .unwrap_or_default()
-                                    .parse::<usize>()
-                                    .ok()
-                            }
-                            _ => {}
-                        }
-                    }
-                    if let (Some(ref target), Some(off)) = (&target_geom, dmx_offset_attr) {
-                        if off > 0 {
-                            geometry_references
-                                .entry((current_root_geometry.clone(), target.clone(), dmx_break))
-                                .or_default()
-                                .push(off);
-                        }
-                    }
+                    let (target_geom, dmx_break, dmx_offset) = parse_dmx_reference_attributes(e);
+                    record_geometry_reference(
+                        &mut geometry_references,
+                        &current_root_geometry,
+                        &target_geom,
+                        dmx_break,
+                        dmx_offset,
+                    );
                 }
                 "Break" => {
-                    if let Some(ref target) = current_geometry_reference_target {
-                        let mut dmx_break = 1;
-                        let mut dmx_offset = None;
-                        for attr in e.attributes().flatten() {
-                            match attr.key.as_ref() {
-                                "DMXBreak" => {
-                                    if let Ok(b) = attr
-                                        .normalized_value(XmlVersion::Implicit1_0)
-                                        .unwrap_or_default()
-                                        .parse::<usize>()
-                                    {
-                                        if b > 0 {
-                                            dmx_break = b;
-                                        }
-                                    }
-                                }
-                                "DMXOffset" => {
-                                    dmx_offset = attr
-                                        .normalized_value(XmlVersion::Implicit1_0)
-                                        .unwrap_or_default()
-                                        .parse::<usize>()
-                                        .ok();
-                                }
-                                _ => {}
-                            }
-                        }
-                        if let Some(off) = dmx_offset {
-                            if off > 0 {
-                                geometry_references
-                                    .entry((
-                                        current_root_geometry.clone(),
-                                        target.clone(),
-                                        dmx_break,
-                                    ))
-                                    .or_default()
-                                    .push(off);
-                            }
-                        }
-                    }
+                    let (_, dmx_break, dmx_offset) = parse_dmx_reference_attributes(e);
+                    record_geometry_reference(
+                        &mut geometry_references,
+                        &current_root_geometry,
+                        &current_geometry_reference_target,
+                        dmx_break,
+                        dmx_offset,
+                    );
                 }
                 "LogicalChannel" if in_dmx_channel && !current_channel_offsets.is_empty() => {
                     current_logical_attribute = handle_logical_channel(
@@ -1236,12 +1112,8 @@ fn parse_fixture_type_attributes(
     categories: &mut Option<Vec<String>>,
 ) {
     for attr in e.attributes().flatten() {
-        let key = attr.key.as_ref();
-        let val = attr
-            .normalized_value(XmlVersion::Implicit1_0)
-            .unwrap_or_default()
-            .into_owned();
-        match key {
+        let val = normalized_attr_value(&attr);
+        match attr.key.as_ref() {
             "Name" => *fixture_name = val,
             "ShortName" if !val.is_empty() => {
                 *fixture_short_name = Some(val);
