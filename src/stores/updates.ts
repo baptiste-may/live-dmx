@@ -6,13 +6,7 @@ import { defineStore } from "pinia";
 import { ToastType, useToastStore } from "./toast";
 
 export type UpdateStatus =
-  | "idle"
-  | "checking"
-  | "available"
-  | "downloading"
-  | "installing"
-  | "up-to-date"
-  | "error";
+  "idle" | "checking" | "available" | "downloading" | "installing" | "up-to-date" | "error";
 
 export interface UpdateInfo {
   version: string;

@@ -17,8 +17,8 @@ const identity = useShowIdentity();
         Unsaved Changes
       </h3>
       <p class="py-4">
-        You have unsaved changes in <span class="font-semibold">{{ identity.displayName }}</span
-        >. What would you like to do?
+        You have unsaved changes in <span class="font-semibold">{{ identity.displayName }}</span>.
+        What would you like to do?
       </p>
       <ModalAction class="flex items-center justify-between">
         <Button ghost @click="changes.handleCancel">Cancel</Button>

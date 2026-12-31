@@ -11,6 +11,12 @@ composables, or frontend tests.
 - Pinia (state management), VueUse, lucide-vue-next icons
 - Vitest + Vue Testing Library (tests colocated by default)
 
+Dependency patches live in `patches/` and are registered under
+`patchedDependencies` in `package.json` (applied by `bun install`).
+`daisy-ui-kit@5.2.7` is patched to add explicit `defineModel<boolean>` typings
+in `Collapse.vue`, `Dropdown.vue` and `Tooltip.vue`, which TypeScript 6 requires;
+drop the patch once the package types its models correctly.
+
 ## Directory map (src/)
 
 | Path                     | Purpose                                                                             |
